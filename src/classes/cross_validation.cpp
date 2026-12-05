@@ -452,35 +452,15 @@ std::vector<double> run_validator(const V &v, zval *estimator, HashTable *sample
 
     std::vector<double> scores;
     for (const Split &s : splits) {
-        zval model, train_x, train_y, test_x, test_y, ignored, predicted;
+        Owned model, train_x, train_y, test_x, test_y, ignored, predicted;
         clone_into(estimator, &model);
         pick(X, s.first, &train_x);
         pick(Y, s.first, &train_y);
         pick(X, s.second, &test_x);
         pick(Y, s.second, &test_y);
-        auto cleanup = [&] {
-            zval_ptr_dtor(&model);
-            zval_ptr_dtor(&train_x);
-            zval_ptr_dtor(&train_y);
-            zval_ptr_dtor(&test_x);
-            zval_ptr_dtor(&test_y);
-        };
-        try {
-            call_method(&model, "fit", &ignored, {&train_x, &train_y});
-            zval_ptr_dtor(&ignored);
-            call_method(&model, "predict", &predicted, {&test_x});
-            try {
-                scores.push_back(metric.evaluate(&test_y, &predicted));
-            } catch (...) {
-                zval_ptr_dtor(&predicted);
-                throw;
-            }
-            zval_ptr_dtor(&predicted);
-        } catch (...) {
-            cleanup();
-            throw;
-        }
-        cleanup();
+        call_method(&model, "fit", &ignored, {&train_x, &train_y});
+        call_method(&model, "predict", &predicted, {&test_x});
+        scores.push_back(metric.evaluate(&test_y, &predicted));
     }
     return scores;
 }

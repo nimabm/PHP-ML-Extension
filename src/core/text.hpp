@@ -1,7 +1,7 @@
 #pragma once
 
-#include <map>
 #include <string>
+#include <unordered_map>
 
 #include "archive.hpp"
 #include "common.hpp"
@@ -41,8 +41,8 @@ public:
     std::size_t min_document_count = 1;
     double max_document_ratio = 1.0;
 
-    std::vector<std::string> vocabulary;  // sorted
-    std::map<std::string, std::size_t> index;
+    std::vector<std::string> vocabulary;                   // sorted
+    std::unordered_map<std::string, std::size_t> index;  // token -> position in vocabulary
 
     void fit(const std::vector<std::vector<std::string>> &documents);
     void transform(const std::vector<std::string> &tokens, double *out) const;

@@ -17,6 +17,9 @@ extern "C" {
 #include "ext/spl/spl_exceptions.h"
 }
 
+#include "php_mlnative.h"  // declares the TSRM cache that EG() uses in thread-safe builds
+
+#include <cstddef>
 #include <cstring>
 #include <new>
 #include <stdexcept>
@@ -196,6 +199,18 @@ void write_table(zval *out, const Table &t, bool single);
 
 // ---- calling back into PHP --------------------------------------------------
 
+// A zval this scope owns: released when it goes out of scope, including when a
+// C++ exception unwinds. `&owned` yields the zval itself, so it can be passed
+// straight to the helpers below.
+struct Owned {
+    zval v;
+    Owned() { ZVAL_UNDEF(&v); }
+    ~Owned() { zval_ptr_dtor(&v); }
+    Owned(const Owned &) = delete;
+    Owned &operator=(const Owned &) = delete;
+    zval *operator&() { return &v; }
+};
+
 // Calls $object->name(...args) and returns the result in `retval` (which the
 // caller must destroy). Throws PhpError if the call threw.
 void call_method(zval *object, const char *name, zval *retval, std::initializer_list<zval *> args = {});
@@ -250,11 +265,25 @@ void predict_labels(const Model &m, zval *self, HashTable *samples, zval *return
         const mlcore::Matrix X = read_samples(samples, m.features());
         std::vector<int> predicted(X.rows);
         mlcore::parallel_for(X.rows, threads(), [&](std::size_t r) { predicted[r] = m.predict_one(X.row(r)); });
+        // One zval per class, shared by reference: string labels are not
+        // copied for every sample. An index outside the classes (such as the
+        // outlier label of RadiusNeighbors, -1) is written by the model itself.
+        std::vector<zval> labels(m.labels.size());
+        for (std::size_t k = 0; k < labels.size(); ++k) {
+            m.labels.write(static_cast<int>(k), &labels[k]);
+        }
         array_init_size(return_value, static_cast<uint32_t>(X.rows));
         for (int index : predicted) {
             zval label;
-            m.labels.write(index, &label);
+            if (index >= 0 && static_cast<std::size_t>(index) < labels.size()) {
+                ZVAL_COPY(&label, &labels[static_cast<std::size_t>(index)]);
+            } else {
+                m.labels.write(index, &label);
+            }
             add_next_index_zval(return_value, &label);
+        }
+        for (zval &label : labels) {
+            zval_ptr_dtor(&label);
         }
     } else {
         const std::vector<double> x = read_sample(samples, m.features());
@@ -307,7 +336,7 @@ struct Object {
 
 template <typename T>
 inline Object<T> *object_from(zend_object *obj) {
-    return reinterpret_cast<Object<T> *>(reinterpret_cast<char *>(obj) - XtOffsetOf(Object<T>, std));
+    return reinterpret_cast<Object<T> *>(reinterpret_cast<char *>(obj) - offsetof(Object<T>, std));
 }
 
 template <typename T>
@@ -374,7 +403,7 @@ zend_class_entry *register_class(const char *name, const zend_function_entry *me
 
     zend_object_handlers &h = Handlers<T>::table;
     std::memcpy(&h, zend_get_std_object_handlers(), sizeof(zend_object_handlers));
-    h.offset = XtOffsetOf(Object<T>, std);
+    h.offset = offsetof(Object<T>, std);
     h.free_obj = free_object<T>;
     h.clone_obj = clone_object<T>;
     return ce;

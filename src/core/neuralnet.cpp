@@ -391,14 +391,23 @@ void Layer::infer(const Matrix &x, Matrix &y) const {
         case LayerSpec::Kind::Dense:
             dense(*this, x, y);
             return;
-        case LayerSpec::Kind::BatchNorm:
+        case LayerSpec::Kind::BatchNorm: {
+            // y = scale * x + shift per column, with both folded once per call.
+            std::vector<double> scale(x.cols), shift(x.cols);
+            for (std::size_t j = 0; j < x.cols; ++j) {
+                scale[j] = gamma.value[j] / std::sqrt(running_var[j] + 1e-8);
+                shift[j] = beta.value[j] - scale[j] * running_mean[j];
+            }
             y = Matrix(x.rows, x.cols);
             for (std::size_t i = 0; i < x.rows; ++i) {
+                const double *src = x.row(i);
+                double *dst = y.row(i);
                 for (std::size_t j = 0; j < x.cols; ++j) {
-                    y(i, j) = gamma.value[j] * (x(i, j) - running_mean[j]) / std::sqrt(running_var[j] + 1e-8) + beta.value[j];
+                    dst[j] = scale[j] * src[j] + shift[j];
                 }
             }
             return;
+        }
         case LayerSpec::Kind::Dropout:
         case LayerSpec::Kind::Noise:
             y = x;

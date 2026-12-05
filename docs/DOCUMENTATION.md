@@ -94,7 +94,7 @@ echo $model->predict([6, 6]), "\n";      // 31
 
 | Requirement | Version |
 |---|---|
-| PHP | 8.1, 8.2, 8.3, 8.4 (NTS builds, every version tested on x86_64 and aarch64 by [GitHub Actions](#221-continuous-integration-and-releases)) |
+| PHP | 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, NTS and ZTS (every version tested on x86_64 and aarch64 by [GitHub Actions](#221-continuous-integration-and-releases)) |
 | Compiler | Any C++17 compiler (GCC ≥ 7, Clang ≥ 5) with `std::thread` support |
 | Build tools | `phpize` / `php-config` (php-dev package), `autoconf`, `make` |
 | OS | Linux (tested: Debian bookworm, x86_64 and aarch64). macOS should work with Homebrew PHP but is untested. Windows is not supported yet. |
@@ -103,13 +103,13 @@ echo $model->predict([6, 6]), "\n";      // 31
 PHP 8.0 and older are **not** supported or tested. PHP 8.0 is end-of-life and has no Debian
 bookworm image to test against.
 
-Thread-safe (ZTS) PHP builds are expected to work, because the extension has no global
-state, but they are not covered by tests yet.
+Both non-thread-safe (NTS) and thread-safe (ZTS) PHP are supported. The official Docker
+images are NTS up to PHP 8.5 and ZTS from PHP 8.6 on, so CI tests both kinds.
 
 The Dockerfile takes the PHP version as a build argument:
 
 ```bash
-docker build --build-arg PHP_VERSION=8.4 --target test .
+docker build --build-arg PHP_VERSION=8.6 --target test .
 ```
 
 ---
@@ -232,11 +232,12 @@ Every [release](https://github.com/nimabm/PHP-ML-Extension/releases) includes a 
 
 | | |
 |---|---|
-| Archive name | `mlnative-<version>-php<8.x>-nts-linux-<x86_64\|aarch64>.tar.gz` |
+| Archive name | `mlnative-<version>-php<8.x>-<nts\|zts>-linux-<x86_64\|aarch64>.tar.gz` |
 | Contents | `mlnative.so`, `LICENSE`, `README.md`, `stubs/` |
 | Built on | The official `php:<8.x>-cli-bookworm` Docker images (Debian 12, GCC 12) |
-| Works with | NTS (non-thread-safe), non-debug PHP of the **same minor version** on Linux with glibc 2.36+, e.g. Debian 12, Ubuntu 24.04 or any official `php:*-bookworm` image |
-| Doesn't work with | Alpine/musl, ZTS builds, debug builds, macOS, Windows. Build from source for those (3.2 / 3.3). |
+| Thread safety | Same as the official image of that version: **NTS** for PHP 8.1 to 8.5, **ZTS** (thread-safe) for PHP 8.6 |
+| Works with | Non-debug PHP of the **same minor version and thread safety** on Linux with glibc 2.36+, e.g. Debian 12, Ubuntu 24.04 or any official `php:*-bookworm` image |
+| Doesn't work with | Alpine/musl, NTS PHP 8.6, ZTS PHP 8.1 to 8.5, debug builds, macOS, Windows. Build from source for those (3.2 / 3.3). |
 | Checksums | `SHA256SUMS` in each release |
 
 Check your PHP version, build type and architecture:
@@ -247,11 +248,11 @@ php -i | grep -E "^Thread Safety|^Debug Build"
 uname -m
 ```
 
-Then download the matching archive, verify it and install it (example: 0.1.3, PHP 8.3, x86_64):
+Then download the matching archive, verify it and install it (example: 0.2.0, PHP 8.3, x86_64):
 
 ```bash
-VERSION=0.1.3 PHP=8.3 ARCH=x86_64
-NAME="mlnative-$VERSION-php$PHP-nts-linux-$ARCH"
+VERSION=0.2.0 PHP=8.3 TS=nts ARCH=x86_64   # TS=zts for PHP 8.6
+NAME="mlnative-$VERSION-php$PHP-$TS-linux-$ARCH"
 curl -fLO "https://github.com/nimabm/PHP-ML-Extension/releases/download/v$VERSION/$NAME.tar.gz"
 curl -fLO "https://github.com/nimabm/PHP-ML-Extension/releases/download/v$VERSION/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
@@ -265,7 +266,7 @@ In a Dockerfile:
 
 ```dockerfile
 FROM php:8.3-fpm-bookworm
-ARG MLNATIVE_VERSION=0.1.3
+ARG MLNATIVE_VERSION=0.2.0
 RUN arch="$(uname -m)" \
     && name="mlnative-${MLNATIVE_VERSION}-php8.3-nts-linux-${arch}" \
     && curl -fsSL "https://github.com/nimabm/PHP-ML-Extension/releases/download/v${MLNATIVE_VERSION}/${name}.tar.gz" \
@@ -3516,8 +3517,8 @@ push to `main` (that includes merges) and on demand from the Actions tab
 | Job | What it does |
 |---|---|
 | **Read version** | Reads `PHP_MLNATIVE_VERSION` from `php_mlnative.h`. It **fails** if the [changelog](#26-changelog) has no `### <version>` entry. On `main`, it also decides whether to release: only when the tag `v<version>` doesn't exist yet. |
-| **Build** (8 jobs) | PHP 8.1, 8.2, 8.3 and 8.4 × x86_64 (`ubuntu-24.04`) and aarch64 (`ubuntu-24.04-arm`). Each job runs the full test suite (`--target test`), exports `mlnative.so` (`--target artifact`), packages it as `mlnative-<version>-php<8.x>-nts-linux-<arch>.tar.gz`, and uploads it as a workflow artifact. Pull requests get these artifacts too, for manual testing. |
-| **Publish release** | Only on `main`, and only when the version is new. It creates the tag `v<version>` on the merged commit and publishes a GitHub release. The release has the 8 archives, a `SHA256SUMS` file, and the changelog entry plus install instructions as release notes. |
+| **Build** (12 jobs) | PHP 8.1, 8.2, 8.3, 8.4, 8.5 and 8.6 × x86_64 (`ubuntu-24.04`) and aarch64 (`ubuntu-24.04-arm`). Each job runs the full test suite (`--target test`), exports `mlnative.so` (`--target artifact`), packages it as `mlnative-<version>-php<8.x>-<nts\|zts>-linux-<arch>.tar.gz` (the thread safety of the official image, read from `PHP_ZTS`), and uploads it as a workflow artifact. Pull requests get these artifacts too, for manual testing. |
+| **Publish release** | Only on `main`, and only when the version is new. It creates the tag `v<version>` on the merged commit and publishes a GitHub release. The release has the 12 archives, a `SHA256SUMS` file, and the changelog entry plus install instructions as release notes. |
 
 **A merge into `main` does not always create a release.** A release happens only when
 `PHP_MLNATIVE_VERSION` has changed to a version that hasn't been released yet. Merges without
@@ -3529,13 +3530,13 @@ a version bump are still tested and built, but they don't publish anything.
    [semantic versioning](https://semver.org).
 2. Add a `### <version>` entry at the top of the [changelog](#26-changelog). It becomes the
    release notes.
-3. Open a pull request. CI checks the changelog entry and all 8 builds.
+3. Open a pull request. CI checks the changelog entry and all 12 builds.
 4. Merge into `main`. The release is published automatically when CI finishes.
 
 To check the release notes locally before merging:
 
 ```bash
-docker run --rm -v "$PWD:/repo:ro" -w /repo debian:bookworm-slim sh scripts/release-notes.sh 0.1.3
+docker run --rm -v "$PWD:/repo:ro" -w /repo debian:bookworm-slim sh scripts/release-notes.sh 0.2.0
 ```
 
 **Repository settings needed:** GitHub must be allowed to run Actions on the repository. The
@@ -3690,7 +3691,7 @@ docs/DOCUMENTATION.md       This document
   training.
 - **No GPU:** neural networks run on the CPU only, so they're meant for small and medium
   networks.
-- **Untested platforms:** Windows builds are not supported yet, and ZTS builds are untested.
+- **Untested platforms:** Windows builds are not supported yet.
 
 **Possible next steps:** sparse inputs, `partialFit()` for more learners, gradient boosting
 for classification, probability calibration for SVC, Barnes–Hut t-SNE, approximate nearest
@@ -3699,6 +3700,55 @@ neighbors (for UMAP on large data), and recurrent or convolutional layers.
 ---
 
 ## 26. Changelog
+
+### 0.2.0
+
+PHP 8.5 and 8.6 support, and a performance and clean-up pass over the code base. The public
+API and the serialized format are unchanged: models saved with 0.1.x load in 0.2.0.
+
+**PHP versions**
+
+- PHP 8.5 and 8.6 are now supported and tested. The full test suite passes on PHP 8.1, 8.2,
+  8.3, 8.4, 8.5 and 8.6.
+- PHP 8.6 removed the `XtOffsetOf()` macro, so 0.1.x does not compile against it. The
+  object wrapper now uses the standard `offsetof()`, which works on every supported version.
+- **Thread-safe (ZTS) PHP works now.** The extension never initialized the thread-local
+  cache that thread-safe PHP uses for its engine globals, so on ZTS builds every method call
+  crashed. It now sets that cache when the module starts and for every request. The official
+  `php:8.6` images are ZTS, so this is what made the 8.6 build work. Earlier versions were
+  only tested on NTS.
+- Release archives are named `-nts-` or `-zts-` after the PHP they were built for: NTS for
+  PHP 8.1 to 8.5 and ZTS for PHP 8.6, matching the official images.
+- CI builds and tests all six versions on x86_64 and aarch64 (12 jobs), and every release
+  ships prebuilt `mlnative.so` archives for PHP 8.5 and 8.6 too.
+
+**Performance**
+
+- Batch `predict()` of every classifier shares one PHP value per class instead of creating
+  a new string for each sample, so predicting many samples with string labels allocates far
+  less.
+- Label encoding in `fit()` (and in every validator and search) sorts the distinct labels
+  once and uses binary search, instead of building a tree map of every label.
+- Quantiles (the contamination thresholds of `GaussianMLE`, `IsolationForest`,
+  `LocalOutlierFactor` and `Loda`, the `MeanShift` radius estimate, `IntervalDiscretizer`, the `percentile` strategy of
+  `MissingDataImputer`) are selected in linear time instead of sorting all values.
+- `WordCountVectorizer` looks tokens up in a hash table rather than a sorted map, which
+  speeds up `transform()` on large vocabularies. The vocabulary and its order are unchanged.
+- The `minkowski` distance with its default `p = 3` cubes coordinates directly instead of
+  calling `pow()` for each one, which speeds up neighbor searches with this metric.
+- `FuzzyCMeans` computes the memberships of a sample with k logarithms and one softmax
+  instead of k² `pow()` calls, in both `fit()` and `predict()`/`predictProbability()`.
+- `BatchNorm` layers fold their normalization into one scale and shift per feature at
+  inference time.
+
+**Clean-up**
+
+- One shared RAII holder for owned PHP values (`mlphp::Owned` in `php_bridge.hpp`) replaces
+  the copies in the ensemble, model-selection and cross-validation code. The cross-validation
+  loop no longer releases values by hand on every error path.
+- Unused and trivial helpers were removed.
+- The code compiles without warnings under `-Wall -Wextra -Wshadow` (two local variables that
+  shadowed class members were renamed).
 
 ### 0.1.3
 

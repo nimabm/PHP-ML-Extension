@@ -3,7 +3,7 @@
 #include <cctype>
 #include <cstring>
 #include <functional>
-#include <set>
+#include <algorithm>
 
 namespace mlcore {
 
@@ -505,25 +505,32 @@ void WordCounter::fit(const std::vector<std::vector<std::string>> &documents) {
     if (documents.empty()) {
         throw std::invalid_argument("Documents must not be empty");
     }
-    std::map<std::string, std::size_t> df;
+    std::unordered_map<std::string, std::size_t> df;
+    std::vector<std::string> distinct;
     for (const auto &doc : documents) {
-        std::set<std::string> seen(doc.begin(), doc.end());
-        for (const std::string &t : seen) {
-            ++df[t];
+        distinct.assign(doc.begin(), doc.end());
+        std::sort(distinct.begin(), distinct.end());
+        distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+        for (std::string &t : distinct) {
+            ++df[std::move(t)];
         }
     }
     const double n = static_cast<double>(documents.size());
     std::vector<std::pair<std::size_t, std::string>> ranked;
-    for (const auto &[token, count] : df) {
+    for (auto &[token, count] : df) {
         if (count >= min_document_count && static_cast<double>(count) / n <= max_document_ratio) {
             ranked.emplace_back(count, token);
         }
     }
-    std::stable_sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    // Most frequent first; ties alphabetical, so the cut at maxVocabulary is deterministic.
+    std::sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) {
+        return a.first != b.first ? a.first > b.first : a.second < b.second;
+    });
     if (ranked.size() > max_vocabulary) {
         ranked.resize(max_vocabulary);
     }
     std::vector<std::string> vocab;
+    vocab.reserve(ranked.size());
     for (auto &entry : ranked) {
         vocab.push_back(std::move(entry.second));
     }
@@ -531,7 +538,8 @@ void WordCounter::fit(const std::vector<std::vector<std::string>> &documents) {
     if (vocab.empty()) {
         throw std::invalid_argument("The vocabulary is empty; relax minDocumentCount or maxDocumentRatio");
     }
-    std::map<std::string, std::size_t> idx;
+    std::unordered_map<std::string, std::size_t> idx;
+    idx.reserve(vocab.size());
     for (std::size_t i = 0; i < vocab.size(); ++i) {
         idx.emplace(vocab[i], i);
     }
@@ -562,6 +570,7 @@ void WordCounter::load(ArchiveReader &r) {
     max_document_ratio = r.f64();
     vocabulary = r.strings();
     index.clear();
+    index.reserve(vocabulary.size());
     for (std::size_t i = 0; i < vocabulary.size(); ++i) {
         ArchiveReader::require(index.emplace(vocabulary[i], i).second, "duplicate vocabulary entry");
     }

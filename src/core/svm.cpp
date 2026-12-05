@@ -309,7 +309,7 @@ void SVC::fit(const Matrix &X, const std::vector<int> &y, std::size_t K, unsigne
     for (std::size_t a = 0; a < K; ++a) {
         for (std::size_t b = a + 1; b < K; ++b) pairs.emplace_back(a, b);
     }
-    std::vector<SVMFunction> functions(pairs.size());
+    std::vector<SVMFunction> trained(pairs.size());
     parallel_for(pairs.size(), threads, [&](std::size_t p) {
         const auto [a, b] = pairs[p];
         std::vector<std::size_t> rows;
@@ -326,9 +326,9 @@ void SVC::fit(const Matrix &X, const std::vector<int> &y, std::size_t K, unsigne
                            params.tolerance);
         std::vector<double> coef(l);
         for (std::size_t i = 0; i < l; ++i) coef[i] = s.alpha[i] * labels[i];
-        functions[p] = make_function(X, rows, coef, s.rho);
+        trained[p] = make_function(X, rows, coef, s.rho);
     });
-    next.functions = std::move(functions);
+    next.functions = std::move(trained);
     next.classes = K;
     next.features = X.cols;
     *this = std::move(next);

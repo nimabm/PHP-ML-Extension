@@ -10,6 +10,11 @@ PHP_INI_BEGIN()
 PHP_INI_END()
 
 PHP_MINIT_FUNCTION(mlnative) {
+#if defined(ZTS) && defined(COMPILE_DL_MLNATIVE)
+    // Thread-safe PHP: EG() and friends read the globals through this cache,
+    // which every PHP thread must set before the extension touches them.
+    ZEND_TSRMLS_CACHE_UPDATE();
+#endif
     REGISTER_INI_ENTRIES();
 
     mlphp::register_exceptions();
@@ -48,6 +53,13 @@ PHP_MINIT_FUNCTION(mlnative) {
     mlphp::register_manifold();
     mlphp::register_sequence();
     mlphp::register_recommender();
+    return SUCCESS;
+}
+
+PHP_RINIT_FUNCTION(mlnative) {
+#if defined(ZTS) && defined(COMPILE_DL_MLNATIVE)
+    ZEND_TSRMLS_CACHE_UPDATE();  // a request may run on a thread other than the one that ran MINIT
+#endif
     return SUCCESS;
 }
 
@@ -95,7 +107,7 @@ zend_module_entry mlnative_module_entry = {
     nullptr,  // no functions: everything is a class
     PHP_MINIT(mlnative),
     PHP_MSHUTDOWN(mlnative),
-    nullptr,
+    PHP_RINIT(mlnative),
     nullptr,
     PHP_MINFO(mlnative),
     PHP_MLNATIVE_VERSION,

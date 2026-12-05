@@ -1,6 +1,6 @@
 #include "php_bridge.hpp"
 
-#include <map>
+#include <algorithm>
 #include <thread>
 
 namespace mlphp {
@@ -202,23 +202,18 @@ std::vector<int> LabelEncoder::fit(HashTable *ht) {
         throw std::invalid_argument("Labels must not be empty");
     }
 
-    std::map<Label, int> index;
-    for (const Label &label : raw) {
-        index.emplace(label, 0);
-    }
-    std::vector<Label> sorted;
-    sorted.reserve(index.size());
-    for (auto &entry : index) {
-        entry.second = static_cast<int>(sorted.size());
-        sorted.push_back(entry.first);
-    }
+    // Distinct labels in sorted order, then a binary search per sample: no
+    // per-label tree nodes, and string labels are only copied once.
+    std::vector<Label> sorted(raw);
+    std::sort(sorted.begin(), sorted.end());
+    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+    classes = std::move(sorted);
 
     std::vector<int> encoded;
     encoded.reserve(raw.size());
     for (const Label &label : raw) {
-        encoded.push_back(index[label]);
+        encoded.push_back(find(label));
     }
-    classes = std::move(sorted);
     return encoded;
 }
 

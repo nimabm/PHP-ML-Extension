@@ -103,6 +103,14 @@ double Distance::operator()(const double *a, const double *b, std::size_t n) con
         }
         case Kind::Minkowski: {
             double sum = 0.0;
+            if (p_ == 3.0) {
+                // The default p: a cube is far cheaper than std::pow per coordinate.
+                for (std::size_t i = 0; i < n; ++i) {
+                    const double d = std::fabs(a[i] - b[i]);
+                    sum += d * d * d;
+                }
+                return std::cbrt(sum);
+            }
             for (std::size_t i = 0; i < n; ++i) {
                 sum += std::pow(std::fabs(a[i] - b[i]), p_);
             }
