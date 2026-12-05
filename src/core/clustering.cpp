@@ -299,14 +299,13 @@ void FuzzyCMeans::memberships(const double *x, double *out) const {
             return;
         }
     }
+    // u_c = 1 / sum_j (d_c / d_j)^p equals softmax(-p log d)_c: O(k) instead of
+    // O(k^2) pow() calls, and the max-shift in softmax() avoids overflow.
     const double power = 2.0 / (fuzz - 1.0);
     for (std::size_t c = 0; c < k; ++c) {
-        double sum = 0.0;
-        for (std::size_t j = 0; j < k; ++j) {
-            sum += std::pow(dist[c] / dist[j], power);
-        }
-        out[c] = 1.0 / sum;
+        out[c] = -power * std::log(dist[c]);
     }
+    softmax(out, k);
 }
 
 void FuzzyCMeans::fit(const Matrix &X) {

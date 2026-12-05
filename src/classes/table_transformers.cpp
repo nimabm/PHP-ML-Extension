@@ -54,8 +54,6 @@ std::string sample_feature(std::size_t r, std::size_t c) {
     return "Sample #" + std::to_string(r) + ", feature #" + std::to_string(c);
 }
 
-bool batch_of(HashTable *samples) { return is_sample_list(samples); }
-
 template <typename M>
 void ZEND_FASTCALL table_fit(INTERNAL_FUNCTION_PARAMETERS) {
     HashTable *samples;
@@ -82,7 +80,7 @@ void ZEND_FASTCALL table_transform(INTERNAL_FUNCTION_PARAMETERS) {
     guard([&] {
         const M &m = native<M>(ZEND_THIS);
         require_fitted(m.fitted(), ZEND_THIS);
-        const bool batch = batch_of(samples);
+        const bool batch = is_sample_list(samples);
         Table t = read_table(samples, !batch, m.features(), m.placeholder_ptr());
         m.apply(t, return_value, !batch);
     });
@@ -491,7 +489,7 @@ void ZEND_FASTCALL stateless_table_transform(INTERNAL_FUNCTION_PARAMETERS) {
     ZEND_PARSE_PARAMETERS_END();
     guard([&] {
         const M &m = native<M>(ZEND_THIS);
-        const bool batch = batch_of(samples);
+        const bool batch = is_sample_list(samples);
         Table t = read_table(samples, !batch, 0, nullptr);
         m.apply(t, return_value, !batch);
     });

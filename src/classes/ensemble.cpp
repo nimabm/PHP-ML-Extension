@@ -15,16 +15,6 @@ using namespace mlphp;
 
 zend_class_entry *ce_one_vs_rest, *ce_bagging, *ce_committee, *ce_pipeline;
 
-// RAII holder for a zval we own.
-struct Owned {
-    zval v;
-    Owned() { ZVAL_UNDEF(&v); }
-    ~Owned() { zval_ptr_dtor(&v); }
-    Owned(const Owned &) = delete;
-    Owned &operator=(const Owned &) = delete;
-    zval *operator&() { return &v; }
-};
-
 // Runs `body(list)` on the samples as a list; for a single sample, wraps it
 // into a one-element list and returns the first result.
 template <typename F>

@@ -11,14 +11,6 @@ namespace {
 
 using namespace mlphp;
 
-struct Owned {
-    zval v;
-    Owned() { ZVAL_UNDEF(&v); }
-    ~Owned() { zval_ptr_dtor(&v); }
-    Owned(const Owned &) = delete;
-    Owned &operator=(const Owned &) = delete;
-};
-
 zend_class_entry *learner_class(zend_string *name) {
     zend_class_entry *ce = zend_lookup_class(name);
     if (!ce) {

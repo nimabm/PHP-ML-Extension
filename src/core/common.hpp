@@ -88,16 +88,20 @@ inline double median(std::vector<double> &values) {
     return m;
 }
 
-// Linear-interpolated quantile q in [0, 1] (reorders them). `values` must not be empty.
+// Linear-interpolated quantile q in [0, 1] (reorders them). `values` must not be
+// empty. Runs in linear time: selects the lower element, then the smallest one above it.
 inline double quantile(std::vector<double> &values, double q) {
-    std::sort(values.begin(), values.end());
     const double pos = q * static_cast<double>(values.size() - 1);
-    const std::size_t lo = static_cast<std::size_t>(std::floor(pos));
-    const std::size_t hi = std::min(lo + 1, values.size() - 1);
-    return values[lo] + (values[hi] - values[lo]) * (pos - static_cast<double>(lo));
+    const std::size_t lo = std::min(static_cast<std::size_t>(std::floor(pos)), values.size() - 1);
+    const auto lo_it = values.begin() + static_cast<std::ptrdiff_t>(lo);
+    std::nth_element(values.begin(), lo_it, values.end());
+    const double low = *lo_it;
+    if (lo + 1 >= values.size()) {
+        return low;
+    }
+    const double high = *std::min_element(lo_it + 1, values.end());
+    return low + (high - low) * (pos - static_cast<double>(lo));
 }
-
-inline std::string describe(std::size_t value) { return std::to_string(value); }
 
 // Thrown when a model is used before it has been fitted (or restored).
 class NotFittedError : public std::logic_error {

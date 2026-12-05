@@ -61,17 +61,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.1', '8.2', '8.3', '8.4']
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
         arch: [x86_64, aarch64]
         include:
           - arch: x86_64
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    env:
-      PACKAGE: mlnative-${{ needs.version.outputs.version }}-php${{ matrix.php }}-nts-linux-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
+
+      # The official images are NTS up to PHP 8.5 and ZTS from 8.6 on; the archive
+      # name says which, since a module only loads into a PHP of the same kind.
+      - name: Name the package
+        run: |
+          ts="$(docker run --rm php:${{ matrix.php }}-cli-bookworm php -r 'echo PHP_ZTS ? "zts" : "nts";')"
+          echo "PACKAGE=mlnative-${{ needs.version.outputs.version }}-php${{ matrix.php }}-$ts-linux-${{ matrix.arch }}" >> "$GITHUB_ENV"
 
       - name: Build and run tests
         run: docker build --progress=plain --build-arg PHP_VERSION=${{ matrix.php }} --target test .
@@ -118,9 +123,9 @@ jobs:
             echo
             echo "### Prebuilt binaries"
             echo
-            echo "Linux NTS builds for PHP 8.1 to 8.4 on x86_64 and aarch64, built on Debian 12."
-            echo "They need glibc 2.36+ (e.g. Debian 12, Ubuntu 24.04 or the official \`php:*-bookworm\` images). Alpine/musl and ZTS builds are not supported."
-            echo "Pick the archive matching \`php -v\` and \`uname -m\`, then copy \`mlnative.so\` to \`php-config --extension-dir\`."
+            echo "Linux builds for PHP 8.1 to 8.6 on x86_64 and aarch64, built on Debian 12 from the official \`php:<version>-cli-bookworm\` images: NTS for PHP 8.1 to 8.5, ZTS for PHP 8.6 (\`-nts-\` / \`-zts-\` in the file name)."
+            echo "They need glibc 2.36+ (e.g. Debian 12, Ubuntu 24.04 or the official \`php:*-bookworm\` images). Alpine/musl is not supported."
+            echo "Pick the archive matching \`php -v\` (version and NTS/ZTS) and \`uname -m\`, then copy \`mlnative.so\` to \`php-config --extension-dir\`."
             echo "See [installation]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/v$VERSION/docs/DOCUMENTATION.md#36-prebuilt-binaries-from-github-releases) for details."
           } > notes.md
           gh release create "v$VERSION" dist/*.tar.gz dist/SHA256SUMS \
